@@ -1,87 +1,50 @@
 package com.airtribe.meditrack.entity;
 
 import com.airtribe.meditrack.interfaces.Payable;
+import com.airtribe.meditrack.service.BillingStrategy;
 
-public class Bill extends MedicalEntity implements Payable {
-    private final String appointmentId;
-    private final double baseAmount;
-    private final double taxRate; // e.g., 0.18 for 18%
-    private final double discountAmount;
+import java.math.BigDecimal;
+
+/** Base bill type. Concrete bill types override generateBill() for polymorphic billing. */
+public abstract class Bill extends MedicalEntity implements Payable {
+    private final int appointmentId;
+    private final BigDecimal baseAmount;
+    private final BigDecimal taxRate;
+    private final BigDecimal discountAmount;
     private boolean paid;
+    private final BillingStrategy billingStrategy;
 
-    public Bill(String id, String appointmentId, double baseAmount,
-                double taxRate, double discountAmount) {
+    protected Bill(int id, int appointmentId, BigDecimal baseAmount,
+                   BigDecimal taxRate, BigDecimal discountAmount, BillingStrategy billingStrategy) {
         super(id);
-        if (appointmentId == null || appointmentId.isBlank()) {
-            throw new IllegalArgumentException("Appointment ID cannot be null or blank.");
-        }
-        if (baseAmount < 0) {
-            throw new IllegalArgumentException("Base amount cannot be negative.");
-        }
-        if (taxRate < 0) {
-            throw new IllegalArgumentException("Tax rate cannot be negative.");
-        }
-        if (discountAmount < 0) {
-            throw new IllegalArgumentException("Discount amount cannot be negative.");
-        }
-        this.appointmentId = appointmentId.trim();
+        if (appointmentId <= 0) throw new IllegalArgumentException("Appointment ID must be positive.");
+        if (baseAmount == null || taxRate == null || discountAmount == null
+                || baseAmount.signum() < 0 || taxRate.signum() < 0 || discountAmount.signum() < 0)
+            throw new IllegalArgumentException("Bill amounts and tax rate must be zero or greater.");
+        this.appointmentId = appointmentId;
         this.baseAmount = baseAmount;
         this.taxRate = taxRate;
         this.discountAmount = discountAmount;
-        this.paid = false;
+        if (billingStrategy == null) throw new IllegalArgumentException("Billing strategy is required.");
+        this.billingStrategy = billingStrategy;
     }
 
-    public String getAppointmentId() {
-        return appointmentId;
-    }
+    public int getAppointmentId() { return appointmentId; }
+    public BigDecimal getBaseAmount() { return baseAmount; }
+    public BigDecimal getTaxRate() { return taxRate; }
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public boolean isPaid() { return paid; }
+    public void markPaid() { paid = true; }
+    public abstract BillSummary generateBill();
 
-    public double getBaseAmount() {
-        return baseAmount;
-    }
-
-    public double getTaxRate() {
-        return taxRate;
-    }
-
-    public double getDiscountAmount() {
-        return discountAmount;
-    }
-
-    public boolean isPaid() {
-        return paid;
-    }
-
-    public void markPaid() {
-        this.paid = true;
+    protected BillSummary calculateWithStrategy() {
+        return billingStrategy.calculate(getId(), appointmentId, baseAmount, taxRate, discountAmount, paid);
     }
 
     @Override
-    public double calculateBillAmount() {
-        double discountedBase = Math.max(0.0, baseAmount - discountAmount);
-        return discountedBase + (discountedBase * taxRate);
-    }
-
-    public BillSummary toSummary() {
-        double discountedBase = Math.max(0.0, baseAmount - discountAmount);
-        double taxAmount = discountedBase * taxRate;
-        double totalAmount = discountedBase + taxAmount;
-        return new BillSummary(
-                getId(),
-                appointmentId,
-                baseAmount,
-                discountAmount,
-                taxAmount,
-                totalAmount,
-                paid
-        );
-    }
-
+    public BigDecimal calculateBillAmount() { return generateBill().getTotalAmount(); }
     @Override
-    public String getSummary() {
-        return String.format("Bill [%s] | Appt: %s | Total: %s | %s",
-                getId(),
-                appointmentId,
-                formatCurrency(calculateBillAmount()),
-                paid ? "PAID" : "UNPAID");
-    }
+    public String getDisplayName() { return "Bill #" + getId(); }
+    @Override
+    public String getSummary() { return generateBill().formatLine(); }
 }

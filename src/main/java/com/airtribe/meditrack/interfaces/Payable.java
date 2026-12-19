@@ -1,9 +1,12 @@
 package com.airtribe.meditrack.interfaces;
 
-public interface Payable {
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
-    double calculateBillAmount();
-    default String formatCurrency(double amount){
-        return String.format("₹%.2f",amount);
+public interface Payable {
+    BigDecimal calculateBillAmount();
+
+    default String formatCurrency(BigDecimal amount) {
+        return "₹" + amount.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 }

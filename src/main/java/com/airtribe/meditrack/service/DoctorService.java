@@ -5,6 +5,7 @@ import com.airtribe.meditrack.entity.Specialization;
 import com.airtribe.meditrack.exception.InvalidDataException;
 import com.airtribe.meditrack.repository.DoctorRepository;
 import com.airtribe.meditrack.repository.InMemoryDoctorRepository;
+import com.airtribe.meditrack.util.IdGenerator;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -48,14 +49,16 @@ public class DoctorService {
         validateDoctor(doctor);
 
         if (doctor.getId() <= 0) {
-            doctor.setId(nextDoctorId());
+            doctor = doctor.copyWithId(nextDoctorId());
         }
 
         if (doctorRepository.existsById(doctor.getId())) {
             throw new InvalidDataException("Doctor with id " + doctor.getId() + " already exists");
         }
 
-        return doctorRepository.addDoctor(doctor);
+        Doctor saved = doctorRepository.addDoctor(doctor);
+        IdGenerator.getInstance().ensureNextDoctorId(saved.getId() + 1);
+        return saved;
     }
 
     /**
@@ -73,8 +76,8 @@ public class DoctorService {
             throw new InvalidDataException("Doctor with id " + doctorId + " not found");
         }
 
-        doctor.setId(doctorId);
-        Doctor updated = doctorRepository.updateDoctor(doctorId, doctor);
+        Doctor replacement = doctor.getId() == doctorId ? doctor : doctor.copyWithId(doctorId);
+        Doctor updated = doctorRepository.updateDoctor(doctorId, replacement);
         if (updated == null) {
             throw new InvalidDataException("Doctor with id " + doctorId + " not found");
         }
@@ -100,6 +103,8 @@ public class DoctorService {
     public Optional<Doctor> getDoctorById(int doctorId) {
         return doctorRepository.getDoctorById(doctorId);
     }
+
+    public Optional<Doctor> findById(int doctorId) { return getDoctorById(doctorId); }
 
     /**
      * Returns every doctor.
@@ -148,22 +153,13 @@ public class DoctorService {
      *         there are no doctors with a fee
      */
     public BigDecimal getAverageConsultationFee() {
-        List<Doctor> doctors = doctorRepository.getAllDoctors();
-        long count = 0;
-        BigDecimal total = BigDecimal.ZERO;
-
-        for (Doctor doctor : doctors) {
-            BigDecimal fee = doctor.getConsultationFee();
-            if (fee != null) {
-                total = total.add(fee);
-                count++;
-            }
-        }
-
-        if (count == 0) {
-            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        }
-        return total.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
+        List<BigDecimal> fees = doctorRepository.getAllDoctors().stream()
+                .map(Doctor::getConsultationFee)
+                .filter(Objects::nonNull)
+                .toList();
+        if (fees.isEmpty()) return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = fees.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.divide(BigDecimal.valueOf(fees.size()), 2, RoundingMode.HALF_UP);
     }
 
     void validateDoctor(Doctor doctor) throws InvalidDataException {
@@ -175,7 +171,7 @@ public class DoctorService {
             throw new InvalidDataException("Specialization object is null");
         }
 
-        if (doctor.getFirstName() == null || doctor.getFirstName().isEmpty()) {
+        if (doctor.getFirstName() == null || doctor.getFirstName().isBlank()) {
             throw new InvalidDataException("First name is required");
         }
 
@@ -186,10 +182,19 @@ public class DoctorService {
         if (doctor.getYearsOfExperience() <= 0) {
             throw new InvalidDataException("Years of experience is negative");
         }
+        if (doctor.getAge() < 0) {
+            throw new InvalidDataException("Age cannot be negative");
+        }
+        if (doctor.getPhone() != null && !doctor.getPhone().isBlank()) {
+            com.airtribe.meditrack.util.Validator.requireValidPhone(doctor.getPhone());
+        }
+        com.airtribe.meditrack.util.Validator.requireValidEmail(doctor.getEmail());
 
         if (doctor.getConsultationFee() == null) {
             throw new InvalidDataException("Consultation Fee is null");
         }
+        com.airtribe.meditrack.util.Validator.requirePositiveOrZero(
+                doctor.getConsultationFee(), "Consultation fee");
 
         if (doctor.getAddress() == null || doctor.getAddress().isBlank()) {
             throw new InvalidDataException("Address is required");
@@ -197,9 +202,9 @@ public class DoctorService {
     }
 
     private int nextDoctorId() {
-        return doctorRepository.getAllDoctors().stream()
-                .mapToInt(Doctor::getId)
-                .max()
-                .orElse(0) + 1;
+        int next = doctorRepository.getAllDoctors().stream()
+                .mapToInt(Doctor::getId).max().orElse(0) + 1;
+        IdGenerator.getInstance().ensureNextDoctorId(next + 1);
+        return next;
     }
 }

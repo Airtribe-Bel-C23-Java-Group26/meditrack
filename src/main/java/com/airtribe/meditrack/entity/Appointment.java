@@ -5,123 +5,99 @@ import com.airtribe.meditrack.util.DateUtil;
 
 import java.time.LocalDateTime;
 
-public class Appointment extends MedicalEntity implements Searchable<Appointment> {
-    public enum Status {
-        SCHEDULED,
-        COMPLETED,
-        CANCELLED
-    }
-
-    private String patientId;
-    private String doctorId;
-    private LocalDateTime startTime;
+/** Appointment holds Patient and Doctor references and supports a deep clone. */
+public class Appointment extends MedicalEntity implements Searchable<Appointment>, Cloneable {
+    private Patient patient;
+    private Doctor doctor;
+    private LocalDateTime appointmentDateTime;
     private LocalDateTime endTime;
+    private AppointmentStatus status;
     private String reason;
-    private Status status;
 
-    public Appointment(String id, String patientId, String doctorId,
-                       LocalDateTime startTime, LocalDateTime endTime, String reason) {
+    public Appointment(int id, Patient patient, Doctor doctor,
+                       LocalDateTime appointmentDateTime, LocalDateTime endTime, String reason) {
         super(id);
-        this.patientId = patientId;
-        this.doctorId = doctorId;
-        this.startTime = startTime;
+        if (patient == null || doctor == null) throw new IllegalArgumentException("Patient and Doctor are required.");
+        if (appointmentDateTime == null || endTime == null || !endTime.isAfter(appointmentDateTime))
+            throw new IllegalArgumentException("Appointment time range is invalid.");
+        this.patient = patient;
+        this.doctor = doctor;
+        this.appointmentDateTime = appointmentDateTime;
         this.endTime = endTime;
-        this.reason = (reason == null || reason.isBlank()) ? "General Consultation" : reason.trim();
-        this.status = Status.SCHEDULED;
+        this.reason = reason == null || reason.isBlank() ? "General Consultation" : reason.trim();
+        this.status = AppointmentStatus.PENDING;
     }
 
-    public String getPatientId() {
-        return patientId;
-    }
+    public Patient getPatient() { return patient; }
+    public Doctor getDoctor() { return doctor; }
+    public int getPatientId() { return patient.getId(); }
+    public int getDoctorId() { return doctor.getId(); }
+    public LocalDateTime getAppointmentDateTime() { return appointmentDateTime; }
+    public LocalDateTime getStartTime() { return appointmentDateTime; }
+    public LocalDateTime getEndTime() { return endTime; }
+    public AppointmentStatus getStatus() { return status; }
+    public String getReason() { return reason; }
+    public void setReason(String reason) { this.reason = reason == null ? "" : reason.trim(); }
 
-    public void setPatientId(String patientId) {
-        this.patientId = patientId;
-    }
-
-    public String getDoctorId() {
-        return doctorId;
-    }
-
-    public void setDoctorId(String doctorId) {
-        this.doctorId = doctorId;
-    }
-
-    public LocalDateTime getStartTime() {
-        return startTime;
-    }
-
-    public void setStartTime(LocalDateTime startTime) {
-        this.startTime = startTime;
-    }
-
-    public LocalDateTime getEndTime() {
-        return endTime;
-    }
-
-    public void setEndTime(LocalDateTime endTime) {
-        this.endTime = endTime;
-    }
-
-    public String getReason() {
-        return reason;
-    }
-
-    public void setReason(String reason) {
-        this.reason = reason;
-    }
-
-    public Status getStatus() {
-        return status;
-    }
-
-    public void setStatus(Status status) {
-        this.status = status;
+    public void confirm() {
+        if (status == AppointmentStatus.CANCELLED)
+            throw new IllegalStateException("Cancelled appointment cannot be confirmed.");
+        status = AppointmentStatus.CONFIRMED;
     }
 
     public void cancel() {
-        if (this.status == Status.COMPLETED) {
+        if (status == AppointmentStatus.COMPLETED)
             throw new IllegalStateException("Completed appointment cannot be cancelled.");
-        }
-        this.status = Status.CANCELLED;
+        if (status == AppointmentStatus.CANCELLED) return;
+        status = AppointmentStatus.CANCELLED;
     }
 
     public void complete() {
-        if (this.status == Status.CANCELLED) {
+        if (status == AppointmentStatus.CANCELLED)
             throw new IllegalStateException("Cancelled appointment cannot be completed.");
+        if (status == AppointmentStatus.PENDING)
+            throw new IllegalStateException("Only a confirmed appointment can be completed.");
+        status = AppointmentStatus.COMPLETED;
+    }
+
+    public boolean isCancelled() { return status == AppointmentStatus.CANCELLED; }
+    public boolean isCompleted() { return status == AppointmentStatus.COMPLETED; }
+
+    @Override
+    public Appointment clone() {
+        try {
+            Appointment copy = (Appointment) super.clone();
+            copy.patient = patient.clone();
+            copy.doctor = doctor.copy();
+            // LocalDateTime and AppointmentStatus are immutable and can safely be shared.
+            return copy;
+        } catch (CloneNotSupportedException ex) {
+            throw new AssertionError("Appointment clone failed.", ex);
         }
-        this.status = Status.COMPLETED;
     }
 
-    public boolean isCancelled() {
-        return this.status == Status.CANCELLED;
-    }
+    @Override
+    public String getDisplayName() { return "Appointment #" + getId(); }
 
-    public boolean isCompleted() {
-        return this.status == Status.COMPLETED;
+    @Override
+    public String getSummary() {
+        return String.format("Appointment #%d | %s with %s | %s - %s | %s | %s",
+                getId(), patient.getName(), doctor.getDisplayName(),
+                DateUtil.formatDateTime(appointmentDateTime), DateUtil.formatDateTime(endTime),
+                reason, status);
     }
 
     @Override
     public boolean matches(String query) {
-        if (query == null || query.isBlank()) {
-            return false;
-        }
+        if (query == null || query.isBlank()) return false;
         String q = query.trim();
-        return matchesIgnoreCase(getId(), q)
-                || matchesIgnoreCase(patientId, q)
-                || matchesIgnoreCase(doctorId, q)
-                || matchesIgnoreCase(reason, q)
-                || (status != null && matchesIgnoreCase(status.name(), q));
+        return String.valueOf(getId()).contains(q)
+                || String.valueOf(getPatientId()).contains(q)
+                || String.valueOf(getDoctorId()).contains(q)
+                || (reason != null && reason.toLowerCase().contains(q.toLowerCase()))
+                || status.name().equalsIgnoreCase(q);
     }
 
     @Override
-    public String getSummary() {
-        return String.format("Appointment [%s] | Patient: %s | Doctor: %s | %s - %s | %s | %s",
-                getId(),
-                patientId,
-                doctorId,
-                DateUtil.formatDateTime(startTime),
-                DateUtil.formatTime(endTime != null ? endTime.toLocalTime() : null),
-                reason,
-                status);
-    }
+    public String toString() { return getSummary(); }
 }

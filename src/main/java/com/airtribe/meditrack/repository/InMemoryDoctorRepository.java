@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import com.airtribe.meditrack.util.DataStore;
 
 /**
  * In-memory implementation of {@link DoctorRepository}.
@@ -18,44 +18,45 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class InMemoryDoctorRepository implements DoctorRepository {
 
-    private final Map<Integer, Doctor> doctors = new ConcurrentHashMap<>();
+    private final DataStore<Doctor> doctors = new DataStore<>();
 
     @Override
     public synchronized Doctor addDoctor(Doctor doctor) {
         Objects.requireNonNull(doctor, "doctor must not be null");
-        doctors.put(doctor.getId(), doctor);
+        doctors.add(doctor);
         return doctor;
     }
 
     @Override
     public synchronized Doctor updateDoctor(int doctorId, Doctor doctor) {
         Objects.requireNonNull(doctor, "doctor must not be null");
-        if (!doctors.containsKey(doctorId)) {
+        if (!doctors.containsId(doctorId)) {
             return null;
         }
 
-        doctor.setId(doctorId);
-        doctors.put(doctorId, doctor);
-        return doctor;
+        Doctor existing = doctors.findById(doctorId).orElseThrow();
+        existing.updateDetailsFrom(doctor);
+        doctors.update(doctorId, existing);
+        return existing;
     }
 
     @Override
     public synchronized boolean deleteDoctor(int doctorId) {
-        return doctors.remove(doctorId) != null;
+        return doctors.delete(doctorId);
     }
 
     @Override
     public synchronized Optional<Doctor> getDoctorById(int doctorId) {
-        return Optional.ofNullable(doctors.get(doctorId));
+        return doctors.findById(doctorId);
     }
 
     @Override
     public synchronized List<Doctor> getAllDoctors() {
-        return new ArrayList<>(doctors.values());
+        return doctors.findAll();
     }
 
     @Override
     public synchronized boolean existsById(int doctorId) {
-        return doctors.containsKey(doctorId);
+        return doctors.containsId(doctorId);
     }
 }

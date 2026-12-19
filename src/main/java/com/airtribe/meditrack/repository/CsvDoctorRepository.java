@@ -80,10 +80,10 @@ public class CsvDoctorRepository implements DoctorRepository {
             return null;
         }
 
-        doctor.setId(doctorId);
-        doctors.put(doctorId, doctor);
+        Doctor existing = doctors.get(doctorId);
+        existing.updateDetailsFrom(doctor);
         flush();
-        return doctor;
+        return existing;
     }
 
     @Override

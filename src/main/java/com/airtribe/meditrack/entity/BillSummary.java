@@ -1,78 +1,64 @@
 package com.airtribe.meditrack.entity;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Objects;
 
+/** Immutable value object for a point-in-time bill calculation. */
 public final class BillSummary {
-    private final String billId;
-    private final String appointmentId;
-    private final double baseAmount;
-    private final double discountAmount;
-    private final double taxAmount;
-    private final double totalAmount;
+    private final int billId;
+    private final int appointmentId;
+    private final BigDecimal baseAmount;
+    private final BigDecimal discountAmount;
+    private final BigDecimal taxAmount;
+    private final BigDecimal totalAmount;
     private final boolean paid;
 
-    public BillSummary(String billId, String appointmentId, double baseAmount,
-                       double discountAmount, double taxAmount, double totalAmount,
-                       boolean paid) {
+    public BillSummary(int billId, int appointmentId, BigDecimal baseAmount,
+                       BigDecimal discountAmount, BigDecimal taxAmount,
+                       BigDecimal totalAmount, boolean paid) {
         this.billId = billId;
         this.appointmentId = appointmentId;
-        this.baseAmount = baseAmount;
-        this.discountAmount = discountAmount;
-        this.taxAmount = taxAmount;
-        this.totalAmount = totalAmount;
+        this.baseAmount = Objects.requireNonNull(baseAmount);
+        this.discountAmount = Objects.requireNonNull(discountAmount);
+        this.taxAmount = Objects.requireNonNull(taxAmount);
+        this.totalAmount = Objects.requireNonNull(totalAmount);
         this.paid = paid;
     }
 
-    public String getBillId() {
-        return billId;
-    }
-
-    public String getAppointmentId() {
-        return appointmentId;
-    }
-
-    public double getBaseAmount() {
-        return baseAmount;
-    }
-
-    public double getDiscountAmount() {
-        return discountAmount;
-    }
-
-    public double getTaxAmount() {
-        return taxAmount;
-    }
-
-    public double getTotalAmount() {
-        return totalAmount;
-    }
-
-    public boolean isPaid() {
-        return paid;
-    }
+    public int getBillId() { return billId; }
+    public int getAppointmentId() { return appointmentId; }
+    public BigDecimal getBaseAmount() { return baseAmount; }
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public BigDecimal getTaxAmount() { return taxAmount; }
+    public BigDecimal getTotalAmount() { return totalAmount; }
+    public boolean isPaid() { return paid; }
 
     public String formatLine() {
-        return String.format("Bill [%s] | Appt: %s | Base: ₹%.2f | Discount: ₹%.2f | Tax: ₹%.2f | Total: ₹%.2f | %s",
-                billId, appointmentId, baseAmount, discountAmount, taxAmount, totalAmount,
-                paid ? "PAID" : "UNPAID");
+        return String.format("Bill [%d] | Appt: %d | Base: ₹%s | Discount: ₹%s | Tax: ₹%s | Total: ₹%s | %s",
+                billId, appointmentId, money(baseAmount), money(discountAmount), money(taxAmount),
+                money(totalAmount), paid ? "PAID" : "UNPAID");
+    }
+
+    private static String money(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        BillSummary that = (BillSummary) o;
-        return Double.compare(that.baseAmount, baseAmount) == 0
-                && Double.compare(that.discountAmount, discountAmount) == 0
-                && Double.compare(that.taxAmount, taxAmount) == 0
-                && Double.compare(that.totalAmount, totalAmount) == 0
-                && paid == that.paid
-                && Objects.equals(billId, that.billId)
-                && Objects.equals(appointmentId, that.appointmentId);
+    public boolean equals(Object other) {
+        if (this == other) return true;
+        if (!(other instanceof BillSummary that)) return false;
+        return billId == that.billId && appointmentId == that.appointmentId
+                && baseAmount.compareTo(that.baseAmount) == 0
+                && discountAmount.compareTo(that.discountAmount) == 0
+                && taxAmount.compareTo(that.taxAmount) == 0
+                && totalAmount.compareTo(that.totalAmount) == 0 && paid == that.paid;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(billId, appointmentId, baseAmount, discountAmount, taxAmount, totalAmount, paid);
+        return Objects.hash(billId, appointmentId, baseAmount.stripTrailingZeros(),
+                discountAmount.stripTrailingZeros(), taxAmount.stripTrailingZeros(),
+                totalAmount.stripTrailingZeros(), paid);
     }
 }
